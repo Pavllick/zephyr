@@ -834,6 +834,13 @@ static int IRAM_ATTR transfer_piece(const struct device *dev, const struct mspi_
 	res = transfer_start_and_wait(dev, timeout_ms);
 
 	if (dma) {
+#ifdef CONFIG_MSPI_ESP32_PSRAM_DMA
+		if (tc.send_buffer != NULL &&
+		    spi_ll_get_intr(hal->hw, SPI_LL_INTR_OUT_EMPTY)) {
+			data->tx_underrun = true;
+			spi_ll_clear_intr(hal->hw, SPI_LL_INTR_OUT_EMPTY);
+		}
+#endif
 		transfer_stop_dma(dev, &tc, dma_buf_len);
 	}
 
@@ -868,6 +875,7 @@ static int IRAM_ATTR transfer(const struct device *dev, const struct mspi_xfer *
 			      size_t packet_index)
 {
 	const struct mspi_esp32_config *config = dev->config;
+	struct mspi_esp32_data *data = dev->data;
 	const struct mspi_xfer_packet *packet = &xfer->packets[packet_index];
 	bool last_packet = (packet_index == xfer->num_packet - 1);
 	bool dma = config->dma_enabled;
@@ -891,6 +899,12 @@ static int IRAM_ATTR transfer(const struct device *dev, const struct mspi_xfer *
 		}
 		offset += len;
 	} while (offset < packet->num_bytes);
+
+	if (data->tx_underrun) {
+		LOG_ERR("TX FIFO underrun in %zu-byte packet %zu", packet->num_bytes,
+			packet_index);
+		data->tx_underrun = false;
+	}
 
 	LOG_DBG("%s[%zu]: %u bytes done", __func__, packet_index, packet->num_bytes);
 
