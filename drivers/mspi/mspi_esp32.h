@@ -71,6 +71,7 @@ struct mspi_esp32_data {
 
 	bool tx_dma_configured;
 	bool rx_dma_configured;
+	bool tx_underrun;
 
 	bool cs_active;
 
